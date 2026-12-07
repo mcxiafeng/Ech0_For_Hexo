@@ -1,0 +1,1054 @@
+/* ============================================================
+ * 动态空间 — 单列时间线风格
+ * 主题化 token，适配 Butterfly 亮/暗模式。
+ * 强调色用 --default-bg-color（主题色）：--btn-bg 在暗色模式下会被覆盖成近黑灰。
+ * ============================================================ */
+
+/* Butterfly 开场加载动画（#loading-box.loaded）在某些视口下未淡出，
+   左右遮罩与动画层盖住内容、拦截说说卡片的表情/评论点击。
+   仅在本页对已完成加载的动画盒强制隐藏并穿透点击。 */
+#loading-box.loaded,
+#loading-box.loaded .loading-left-bg,
+#loading-box.loaded .loading-right-bg {
+    display: none !important;
+    pointer-events: none !important;
+}
+
+:root {
+    /* 强调色：跟随主题主色，兜底默认蓝 */
+    --talk-accent: var(--default-bg-color, #49b1f5);
+    /* 文字/图标用的强调色：亮色下原色对比度不足（#49b1f5 对白底仅 2.36:1），加深 35% 后为 5.15:1 */
+    --talk-accent-ink: color-mix(in srgb, var(--talk-accent), #000 35%);
+    --talk-accent-strong: color-mix(in srgb, var(--talk-accent-ink), #000 18%);
+    --talk-accent-soft: color-mix(in srgb, var(--talk-accent), transparent 90%);
+    --talk-accent-softer: color-mix(in srgb, var(--talk-accent), transparent 95%);
+    --talk-accent-line: color-mix(in srgb, var(--talk-accent), transparent 70%);
+    /* 时间轴竖轨：单独一档，保证看得见（原来叠了 opacity 后只有 1.19:1） */
+    --talk-rail: color-mix(in srgb, var(--talk-accent-ink), transparent 50%);
+
+    /* 主按钮：亮色用加深色配白字，暗色用原色配深字（白字压原色仅 2.36:1） */
+    --talk-btn-bg: var(--talk-accent-ink);
+    --talk-on-accent: #fff;
+
+    /* 文字：次级文字透明度不能低于 0.78，否则小字对比度跌破 4.5:1 */
+    --talk-text: var(--font-color, #333);
+    --talk-text-muted: color-mix(in srgb, var(--font-color, #333), transparent 18%);
+    --talk-text-faint: color-mix(in srgb, var(--font-color, #333), transparent 22%);
+
+    /* 卡片 */
+    /* --talk-surface 是「页面卡面」颜色（圆点光晕、日期环填充要融进页面）；
+       --talk-card-bg 是说说卡片自己的表面：生产环境 #page 本身就是 var(--card-bg)，
+       两者同色会让卡片在页面上消失，暗色下尤其明显，所以卡片要略微提亮。 */
+    --talk-surface: var(--card-bg, #fff);
+    --talk-card-bg: var(--card-bg, #fff);
+    --talk-border: color-mix(in srgb, var(--font-color, #333), transparent 88%);
+    --talk-border-hover: color-mix(in srgb, var(--talk-accent), transparent 62%);
+    --talk-shadow: var(--card-box-shadow, 0 3px 8px 6px rgba(7, 17, 27, .05));
+    --talk-shadow-hover: var(--card-hover-box-shadow, 0 4px 12px 6px rgba(7, 17, 27, .09));
+    --talk-radius: 16px;
+
+    /* 骨架屏底色 */
+    --talk-skeleton: color-mix(in srgb, var(--font-color, #333), transparent 90%);
+}
+
+/* 暗色：原色在深底上已有 7.93:1，文字直接用原色；按钮改深字压原色 */
+[data-theme='dark'] {
+    --talk-accent-ink: var(--talk-accent);
+    --talk-accent-strong: color-mix(in srgb, var(--talk-accent), #fff 18%);
+    --talk-btn-bg: var(--talk-accent);
+    --talk-on-accent: var(--card-bg, #121212);
+    /* 卡片比页面卡面略亮一级，并加强描边，暗色下才有层次 */
+    --talk-card-bg: color-mix(in srgb, var(--card-bg, #121212), #fff 5%);
+    --talk-border: color-mix(in srgb, var(--font-color, #fff), transparent 80%);
+}
+
+/* ———————— 时间线容器 ———————— */
+#talk {
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+    padding-left: 34px;
+}
+
+/* 时间轴竖线：两端用固定长度淡出，避免按总高百分比淡出时横跨多张卡片 */
+#talk::before {
+    content: "";
+    position: absolute;
+    left: 9px;
+    top: 14px;
+    bottom: 10px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--talk-rail);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 72px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 72px), transparent 100%);
+}
+
+/* ———————— 按天分组 ———————— */
+#talk .talk_list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#talk .talk_day-label {
+    position: relative;
+    margin: 0 0 12px -34px;
+    padding: 2px 0 2px 34px; /* 文字与卡片左边缘对齐 */
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1.5;
+    letter-spacing: .04em;
+    color: var(--talk-text-muted);
+}
+
+/* 日期节点：时间轴上的空心环，比单条说说的圆点更大，标示层级 */
+#talk .talk_day-label::before {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 50%;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--talk-surface);
+    border: 2px solid var(--talk-accent-ink);
+}
+
+#talk .talk_day + .talk_day {
+    margin-top: 44px; /* 明显大于卡片间距 20px，建立分组节奏 */
+}
+
+/* ———————— 单条说说 ———————— */
+#talk .talk_item {
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--talk-card-bg);
+    border: 1px solid var(--talk-border);
+    border-radius: var(--talk-radius);
+    box-shadow: var(--talk-shadow);
+    padding: 18px 22px 14px;
+    margin: 0 0 20px;
+    transition: box-shadow .3s ease, border-color .3s ease;
+}
+
+/* 时间轴圆点：纵向与头像中心对齐（卡片 padding-top 18px + 头像半径 22px = 40px） */
+#talk .talk_item::before {
+    content: "";
+    position: absolute;
+    left: -30px;
+    top: 34px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--talk-accent-ink);
+    box-shadow: 0 0 0 4px var(--talk-surface);
+    transition: transform .3s ease, box-shadow .3s ease;
+    z-index: 1;
+}
+
+#talk .talk_item:hover {
+    border-color: var(--talk-border-hover);
+    box-shadow: var(--talk-shadow-hover);
+}
+
+#talk .talk_item:hover::before {
+    box-shadow: 0 0 0 4px var(--talk-surface), 0 0 0 7px var(--talk-accent-soft);
+}
+
+/* ———————— 头部 ———————— */
+#talk .talk_meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+}
+
+#talk .talk_meta .avatar {
+    margin: 0 !important;
+    width: 44px;
+    height: 44px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--talk-accent-soft);
+    background: var(--talk-accent-softer);
+}
+
+#talk .talk_meta .info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+#talk .talk_meta .info .talk_nick {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: var(--talk-text);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+/* 用户名单独一层，超长时省略号截断，不把卡片撑破 */
+#talk .talk_meta .info .talk_nick-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#talk .talk_meta .info svg.is-badge.icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+#talk .talk_meta .info svg.is-badge.icon path {
+    fill: var(--talk-accent-ink);
+}
+
+#talk .talk_meta .info .talk_date {
+    flex-shrink: 0;
+    color: var(--talk-text-faint);
+    font-size: .78rem;
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+}
+
+/* ———————— 内容 ———————— */
+#talk .talk_content {
+    color: var(--talk-text);
+    font-size: .95rem;
+    line-height: 1.75;
+    word-break: break-word;
+    margin-top: 12px;
+}
+
+#talk .talk_content .talk_content_text p {
+    margin: 0 0 8px;
+}
+
+#talk .talk_content .talk_content_text p:last-child {
+    margin-bottom: 0;
+}
+
+#talk .talk_content .talk_content_text a {
+    color: var(--talk-accent-ink) !important;
+    text-decoration: none;
+    border-bottom: 1px dashed var(--talk-accent-line);
+    transition: color .2s ease, border-color .2s ease;
+}
+
+#talk .talk_content .talk_content_text a:hover {
+    color: var(--talk-accent-strong) !important;
+    border-bottom-color: var(--talk-accent-strong);
+}
+
+/* 长正文折叠：行数截断 + 底部渐隐，媒体始终显示在折叠区之外 */
+#talk .talk_text {
+    position: relative;
+}
+
+#talk .talk_text.is-clamped .talk_content_text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    overflow: hidden;
+}
+
+#talk .talk_text-fade {
+    display: none;
+}
+
+#talk .talk_text.is-clamped .talk_text-fade {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1.7em; /* 只压住最后一行的一半，避免把 line-clamp 的省略号完全盖掉 */
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--talk-card-bg), transparent 15%));
+}
+
+/* 折叠按钮 */
+#talk .toggle-more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    margin-top: 6px;
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--talk-accent-ink);
+    cursor: pointer;
+    font: inherit;
+    font-size: .9em;
+    font-weight: 600;
+    line-height: inherit;
+    transition: color .2s ease;
+}
+
+#talk .toggle-more:hover { color: var(--talk-accent-strong); }
+
+/* 未溢出的说说不显示「展开」：hidden 属性需要压过上面的 display */
+#talk .toggle-more[hidden] { display: none !important; }
+
+#talk .toggle-more:focus-visible,
+#talk .icon-btn:focus-visible,
+#talk .talk_retry:focus-visible,
+#talk .comment-form input:focus-visible,
+#talk .comment-form textarea:focus-visible,
+#talk .comment-submit:focus-visible {
+    outline: 2px solid var(--talk-accent-ink);
+    outline-offset: 2px;
+}
+
+/* ———————— 暗色下抵消主题对图片/视频的降亮滤镜 ———————— */
+/* 主题全局规则 [data-theme='dark'] img:not(.cover) 会把头像、照片压暗 12% 并降对比，
+   .container iframe 会被压暗 20%；外链卡片缩略图是 background-image 不受影响，
+   同页两种图片明暗不一致，所以本页统一取消滤镜。 */
+[data-theme='dark'] #talk img,
+[data-theme='dark'] #talk .talk-video-wrap iframe {
+    filter: none;
+}
+
+/* ———————— 暗色下弹条浮起感 ———————— */
+[data-theme='dark'] .reaction-bar {
+    border-color: color-mix(in srgb, var(--font-color, #fff), transparent 70%);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .55);
+}
+
+/* ———————— 图片网格 ———————— */
+#talk .talk_content .zone_imgbox {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+    width: 100%;
+}
+
+#talk .zone_imgbox.talk-images-1 { grid-template-columns: 1fr; max-width: 640px; }
+#talk .zone_imgbox.talk-images-2 { grid-template-columns: repeat(2, 1fr); max-width: 520px; }
+#talk .zone_imgbox.talk-images-3 { grid-template-columns: repeat(3, 1fr); }
+#talk .zone_imgbox.talk-images-4 { grid-template-columns: repeat(2, 1fr); max-width: 520px; }
+#talk .zone_imgbox.talk-images-4plus { grid-template-columns: repeat(3, 1fr); }
+
+#talk .talk_content .zone_imgbox a {
+    display: block;
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--talk-accent-softer);
+}
+
+#talk .zone_imgbox.talk-images-1 a { aspect-ratio: 16 / 9; }
+#talk .zone_imgbox.talk-images-2 a,
+#talk .zone_imgbox.talk-images-3 a,
+#talk .zone_imgbox.talk-images-4 a,
+#talk .zone_imgbox.talk-images-4plus a { aspect-ratio: 1 / 1; }
+
+#talk .talk_content .zone_imgbox img {
+    width: 100%;
+    height: 100%;
+    margin: 0 !important;
+    object-fit: cover;
+    border-radius: 10px;
+    transition: transform .35s ease;
+}
+
+#talk .talk_content .zone_imgbox a:hover img { transform: scale(1.06); }
+
+@media (max-width: 600px) {
+    /* 3 图保持 3 列：换成 2 列会让第二行只剩一张孤行 */
+    #talk .zone_imgbox.talk-images-4plus { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ———————— 底部：标签 + 操作 ———————— */
+#talk .talk_bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--talk-border);
+}
+
+#talk .talk_bottom .talk_tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+#talk .talk_bottom .talk_tag {
+    font-size: .78rem;
+    color: var(--talk-accent-ink);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--talk-accent-soft);
+    border: 1px solid var(--talk-accent-line);
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+#talk .talk_bottom .talk_actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+#talk .talk_bottom .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border: none;
+    background: transparent;
+    border-radius: 8px;
+    color: var(--talk-text-muted);
+    font-size: .85rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color .2s ease, color .2s ease, transform .15s ease;
+}
+
+#talk .talk_bottom .icon-btn:hover {
+    background: var(--talk-accent-soft);
+    color: var(--talk-accent-ink);
+}
+
+#talk .talk_bottom .icon-btn:active { transform: scale(.94); }
+
+/* ———————— Ech0 emoji 反应（与官方风格一致） ———————— */
+/* 触发器：小药丸，显示最多 3 个 emoji + 总数 */
+#talk .reaction-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .12rem;
+    min-width: 1.7rem;
+    padding: 0;
+    border: 1px solid var(--talk-border);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--talk-text-muted);
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background-color .15s ease, transform .12s ease;
+}
+
+#talk .reaction-trigger--with-count {
+    gap: .15rem;
+    padding: 0 .5rem;
+}
+
+#talk .reaction-trigger:hover {
+    border-color: var(--talk-border-hover);
+    background: var(--talk-accent-soft);
+    color: var(--talk-text);
+}
+
+#talk .reaction-trigger:active { transform: scale(.94); }
+
+#talk .reaction-trigger:focus-visible {
+    outline: 2px solid var(--talk-accent-ink);
+    outline-offset: 2px;
+}
+
+#talk .reaction-trigger[aria-expanded="true"] {
+    border-color: var(--talk-accent-ink);
+    color: var(--talk-accent-ink);
+}
+
+#talk .reaction-trigger-icon { width: .95rem; height: .95rem; }
+#talk .reaction-trigger-emoji { font-size: .82rem; line-height: 1; }
+#talk .reaction-trigger-count {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .7rem;
+    color: var(--talk-text);
+}
+
+/* 弹出条（teleport 到 body，fixed 定位） */
+.reaction-pop {
+    position: fixed;
+    z-index: 2000;
+    animation: reaction-pop-in .24s cubic-bezier(.34, 1.56, .64, 1);
+    transform-origin: bottom center;
+}
+
+.reaction-pop[data-side="bottom"] {
+    transform-origin: top center;
+}
+
+@keyframes reaction-pop-in {
+    from { opacity: 0; transform: translateY(8px) scale(.85); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.reaction-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .1rem;
+    padding: .3rem;
+    border: 1px solid var(--talk-border, rgba(128,128,128,.3));
+    border-radius: 999px;
+    background: var(--card-bg, #fff);
+    box-shadow: 0 12px 32px rgba(0,0,0,.16);
+}
+
+/* 指向触发器的小尾巴 */
+.reaction-tail {
+    position: absolute;
+    bottom: -.28rem;
+    width: .55rem;
+    height: .55rem;
+    margin-left: -.275rem;
+    border-right: 1px solid var(--talk-border, rgba(128,128,128,.3));
+    border-bottom: 1px solid var(--talk-border, rgba(128,128,128,.3));
+    background: var(--card-bg, #fff);
+    transform: rotate(45deg);
+}
+
+.reaction-pop[data-side="bottom"] .reaction-tail {
+    bottom: auto;
+    top: -.28rem;
+    transform: rotate(225deg);
+}
+
+.reaction-item {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    line-height: 1;
+    cursor: pointer;
+    outline: none;
+    animation: reaction-item-in .28s cubic-bezier(.34, 1.56, .64, 1) backwards;
+    animation-delay: calc(40ms + var(--i) * 35ms);
+    transition: transform .15s ease, background-color .15s ease;
+}
+
+.reaction-item:hover { transform: scale(1.18); background: var(--talk-accent-soft, rgba(73,177,245,.12)); }
+.reaction-item:active { transform: scale(.9); }
+.reaction-item.is-reacted { background: color-mix(in srgb, var(--talk-accent, #49b1f5), transparent 85%); }
+
+.reaction-item:focus-visible {
+    outline: 2px solid var(--talk-accent-ink, #2f739f);
+    outline-offset: 1px;
+}
+
+.reaction-item-emoji { font-size: 1.3rem; line-height: 1; }
+
+.reaction-item-count {
+    position: absolute;
+    right: -.05rem;
+    bottom: -.02rem;
+    min-width: .7rem;
+    padding: 0 .12rem;
+    border-radius: 999px;
+    background: var(--card-bg, #fff);
+    color: var(--talk-text-muted, #888);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .65rem;
+    line-height: .95rem;
+    text-align: center;
+    box-shadow: 0 0 0 1px var(--talk-border, rgba(128,128,128,.3));
+}
+
+@keyframes reaction-item-in {
+    from { opacity: 0; transform: scale(.4); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+/* 飘散彩纸 */
+.reaction-particle {
+    position: absolute;
+    z-index: 0;
+    margin: -.65rem 0 0 -.65rem;
+    font-size: 1.3rem;
+    line-height: 1;
+    pointer-events: none;
+    opacity: 0;
+    animation-name: reaction-particle-rise;
+    animation-timing-function: cubic-bezier(.4, .3, .5, 1);
+    animation-fill-mode: forwards;
+}
+
+@keyframes reaction-particle-rise {
+    0% { opacity: 0; transform: translate(var(--x0), 0) scale(.6) rotate(0deg); filter: blur(0); }
+    3% { opacity: 1; }
+    55% { opacity: .9; filter: blur(calc(var(--blur) * .35)); }
+    100% {
+        opacity: 0;
+        transform: translate(calc(var(--x0) + var(--drift)), calc(var(--rise) * -1px)) scale(var(--scale)) rotate(var(--tilt));
+        filter: blur(var(--blur));
+    }
+}
+
+/* ———————— Ech0 原生评论区 ———————— */
+/* 评论区紧跟在 talk_bottom 之后：不再画第二条分隔线，避免同一层级出现实线+虚线两条规则 */
+#talk .comment-box {
+    margin-top: 16px;
+}
+
+#talk .comment-loading,
+#talk .comment-empty {
+    color: var(--talk-text-faint);
+    font-size: .85rem;
+    padding: 8px 0;
+    text-align: center;
+}
+
+#talk .comment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+#talk .comment-item {
+    display: flex;
+    gap: 10px;
+}
+
+#talk .comment-avatar {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    background: var(--talk-accent-softer);
+    border: 1px solid var(--talk-border);
+}
+
+#talk .comment-body {
+    flex: 1;
+    min-width: 0;
+}
+
+#talk .comment-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#talk .comment-nick {
+    font-size: .86rem;
+    font-weight: 700;
+    color: var(--talk-text);
+}
+
+#talk .comment-nick a {
+    color: inherit;
+    text-decoration: none;
+}
+
+#talk .comment-nick a:hover { color: var(--talk-accent-ink); }
+
+#talk .comment-time {
+    font-size: .72rem;
+    color: var(--talk-text-faint);
+}
+
+#talk .comment-text {
+    margin: 4px 0 0;
+    font-size: .88rem;
+    line-height: 1.6;
+    color: var(--talk-text);
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+
+/* 评论表单 */
+#talk .comment-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--talk-accent-softer);
+    border: 1px solid var(--talk-border);
+}
+
+#talk .comment-form input,
+#talk .comment-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--talk-border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: .86rem;
+    color: var(--talk-text);
+    background: var(--talk-surface);
+    outline: none;
+    transition: border-color .2s ease;
+}
+
+#talk .comment-form input:focus,
+#talk .comment-form textarea:focus {
+    border-color: var(--talk-accent-ink);
+}
+
+/* 占位符：浏览器默认色在暗色下只有 4.07:1，显式指定次级文字色 */
+#talk .comment-form input::placeholder,
+#talk .comment-form textarea::placeholder {
+    color: var(--talk-text-muted);
+    opacity: 1;
+}
+
+#talk .comment-form textarea {
+    grid-column: 1 / -1;
+    resize: vertical;
+    min-height: 64px;
+}
+
+#talk .comment-form .hp-field {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+#talk .comment-submit {
+    grid-column: 1 / -1;
+    justify-self: end;
+    border: none;
+    border-radius: 8px;
+    padding: 7px 18px;
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--talk-on-accent);
+    background: var(--talk-btn-bg);
+    cursor: pointer;
+    transition: background-color .2s ease, opacity .2s ease;
+}
+
+#talk .comment-submit:hover { background: var(--talk-accent-strong); }
+#talk .comment-submit:disabled { opacity: .6; cursor: not-allowed; }
+
+/* 视觉隐藏但可被屏幕阅读器识别的文本 */
+#talk .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ———————— 外链卡片 ———————— */
+#talk .talk_content .shuoshuo-external-link {
+    width: 100%;
+    margin-top: 12px;
+    border-radius: 12px;
+    background: var(--talk-accent-softer);
+    border: 1px solid var(--talk-border);
+    overflow: hidden;
+    transition: border-color .25s ease, background-color .25s ease;
+}
+
+#talk .shuoshuo-external-link:hover {
+    border-color: var(--talk-border-hover);
+    background: var(--talk-accent-soft);
+}
+
+#talk .shuoshuo-external-link .external-link {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 72px;
+    color: var(--talk-text) !important;
+    text-decoration: none !important;
+}
+
+#talk .shuoshuo-external-link .external-link-left {
+    width: 52px;
+    height: 52px;
+    margin: 10px 12px 10px 10px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background-size: cover;
+    background-position: center;
+    background-color: var(--talk-accent-softer);
+}
+
+#talk .shuoshuo-external-link .external-link-left.ext-back-website {
+    background-image: url("https://p.liiiu.cn/i/2024/07/27/66a4632bbf06e.webp");
+}
+#talk .shuoshuo-external-link .external-link-left.ext-back-github {
+    background-image: url("https://p.liiiu.cn/i/2024/07/27/66a461a3098aa.webp");
+}
+
+#talk .shuoshuo-external-link .external-link-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 10px 12px 10px 0;
+}
+
+#talk .shuoshuo-external-link .external-link-right .external-link-title {
+    font-size: .95rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#talk .shuoshuo-external-link .external-link-hint {
+    color: var(--talk-text-faint);
+    font-size: .8rem;
+    margin-top: 2px;
+}
+
+#talk .shuoshuo-external-link .external-link-hint i {
+    margin-left: 5px;
+    font-size: .75em;
+}
+
+/* ———————— 视频 ———————— */
+#talk .talk_content .talk-video-wrap {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    margin-top: 12px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--talk-accent-softer);
+}
+
+#talk .talk_content .talk-video-wrap iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 12px;
+}
+
+/* ———————— 加载骨架屏 ———————— */
+#talk .talk_skeleton {
+    pointer-events: none;
+}
+
+#talk .talk_skeleton .talk_meta {
+    gap: 12px;
+}
+
+#talk .sk-avatar {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 50%;
+}
+
+#talk .sk-lines {
+    display: block;
+    flex: 1;
+    min-width: 0;
+}
+
+#talk .sk-body {
+    margin-top: 14px;
+}
+
+#talk .sk-line {
+    display: block;
+    height: .72rem;
+    margin-bottom: .6rem;
+    border-radius: 6px;
+}
+
+#talk .sk-line:last-child { margin-bottom: 0; }
+#talk .sk-w20 { width: 20%; }
+#talk .sk-w40 { width: 40%; }
+#talk .sk-w60 { width: 60%; }
+
+/* 骨架底部占位：对应真实卡片的分隔线 + 标签药丸 + 两个操作按钮，
+   否则骨架比真实卡片矮一截，内容到达时会有明显位移 */
+#talk .sk-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--talk-border);
+}
+
+#talk .sk-pill {
+    width: 64px;
+    height: 20px;
+    border-radius: 999px;
+}
+
+#talk .sk-actions {
+    display: flex;
+    gap: 6px;
+}
+
+#talk .sk-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+}
+
+#talk .talk_skeleton .sk-avatar,
+#talk .talk_skeleton .sk-line,
+#talk .talk_skeleton .sk-pill,
+#talk .talk_skeleton .sk-dot {
+    background: linear-gradient(
+        100deg,
+        var(--talk-skeleton) 30%,
+        color-mix(in srgb, var(--font-color, #333), transparent 82%) 50%,
+        var(--talk-skeleton) 70%
+    );
+    background-size: 200% 100%;
+    animation: talk-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes talk-shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+}
+
+/* ———————— 空态 / 错误态 ———————— */
+#talk .talk_state {
+    padding: 36px 16px;
+    text-align: center;
+    color: var(--talk-text-muted);
+}
+
+#talk .talk_state p {
+    margin: 0 0 12px;
+    font-size: .92rem;
+}
+
+#talk .talk_state-link,
+#talk .talk_retry {
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--talk-accent-line);
+    background: var(--talk-accent-soft);
+    color: var(--talk-accent-ink);
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color .2s ease, border-color .2s ease;
+}
+
+#talk .talk_state-link:hover,
+#talk .talk_retry:hover {
+    background: var(--talk-accent-line);
+    border-color: var(--talk-accent-ink);
+}
+
+/* ———————— 底部提示 ———————— */
+.limit {
+    width: 100%;
+    text-align: center;
+    margin-top: 30px;
+    color: var(--talk-text-faint);
+    font-size: .85rem;
+}
+
+.limit a {
+    color: var(--talk-accent-ink);
+    text-decoration: none;
+}
+
+.limit a:hover {
+    color: var(--talk-accent-strong);
+    text-decoration: underline;
+}
+
+/* ———————— 移动端 ———————— */
+@media (max-width: 600px) {
+    #talk { padding-left: 24px; }
+    #talk::before { left: 6px; }
+    #talk .talk_day-label { margin-left: -24px; padding-left: 24px; }
+    #talk .talk_day-label::before { left: 1px; width: 12px; height: 12px; margin-top: -6px; }
+    #talk .talk_item::before { left: -22px; width: 10px; height: 10px; top: 33px; }
+    #talk .talk_item { padding: 16px 16px 14px; margin-bottom: 18px; }
+    #talk .comment-form { grid-template-columns: 1fr; }
+}
+
+/* ———————— 可点区域：不小于 32px（低于 28px 的最小可用尺寸） ———————— */
+#talk .talk_bottom .icon-btn,
+#talk .reaction-trigger {
+    min-height: 32px;
+    min-width: 32px;
+}
+
+/* 触屏：弹条里的表情按钮放大到 40px，操作按钮与「展开」留出手指空间 */
+@media (pointer: coarse) {
+    #talk .talk_bottom .icon-btn,
+    #talk .reaction-trigger {
+        min-height: 40px;
+        min-width: 40px;
+    }
+    #talk .toggle-more {
+        min-height: 40px;
+        padding: 6px 0;
+    }
+    .reaction-item {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+    .reaction-item-emoji { font-size: 1.45rem; }
+}
+
+/* ———————— 减少动效 ———————— */
+@media (prefers-reduced-motion: reduce) {
+    #talk .talk_item,
+    #talk .talk_item::before,
+    #talk .talk_content .zone_imgbox img,
+    #talk .talk_bottom .icon-btn,
+    #talk .toggle-more,
+    #talk .shuoshuo-external-link,
+    #talk .talk_content .talk_content_text a {
+        transition: none !important;
+    }
+    /* transition 关掉后 hover 位移会瞬间发生，需要一并关掉 */
+    #talk .talk_content .zone_imgbox a:hover img { transform: none; }
+    #talk .talk_skeleton .sk-avatar,
+    #talk .talk_skeleton .sk-line,
+    #talk .talk_skeleton .sk-pill,
+    #talk .talk_skeleton .sk-dot { animation: none !important; }
+    .reaction-pop,
+    .reaction-item { animation: none !important; }
+    .reaction-item:hover,
+    .reaction-item:active { transform: none; }
+    .reaction-particle { display: none; }
+}
